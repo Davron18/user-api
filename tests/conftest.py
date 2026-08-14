@@ -39,6 +39,17 @@ class FakeSender(NotificationSender):
 
 @pytest.fixture(scope="session")
 async def engine():
+    admin_url = TEST_DATABASE_URL.rsplit("/", 1)[0] + "/postgres"
+    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+    async with admin_engine.connect() as conn:
+        exists = await conn.scalar(
+            text("SELECT 1 FROM pg_database WHERE datname = :name"),
+            {"name": f"{settings.postgres_db}_test"},
+        )
+        if not exists:
+            await conn.execute(text(f'CREATE DATABASE "{settings.postgres_db}_test"'))
+    await admin_engine.dispose()
+
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
